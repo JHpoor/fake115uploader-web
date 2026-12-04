@@ -1,14 +1,16 @@
 # Stage 1: Build official orzogc/fake115uploader static binary for target architecture
-FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS uploader-builder
+FROM --platform=$BUILDPLATFORM golang:alpine AS uploader-builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 
-RUN apk add --no-cache git ca-certificates
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go install -ldflags="-s -w" github.com/orzogc/fake115uploader@latest && \
-    cp /go/bin/${TARGETOS}_${TARGETARCH}/fake115uploader /fake115uploader 2>/dev/null || \
-    cp /go/bin/fake115uploader /fake115uploader
+ENV GOTOOLCHAIN=auto
+
+RUN apk add --no-cache git ca-certificates && \
+    git clone --depth=1 https://github.com/orzogc/fake115uploader.git /src && \
+    cd /src && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -ldflags="-s -w" -o /fake115uploader .
 
 # Stage 2: Lightweight Python runtime for Web Panel + Task Queue
 FROM python:3.12-slim
