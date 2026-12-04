@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>115秒传面板 · fake115uploader 可视化秒传面板</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">⚡</span>
+          <div class="brand-text">
+            <span class="brand-title">115秒传面板</span>
+            <span class="brand-sub">powered by fake115uploader</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="主导航">
+        <button class="nav-tab is-active" role="tab" aria-selected="true" data-tab="workspace">
+          <span>新建秒传</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="tasks">
+          <span>任务队列</span>
+          <span id="nav-queue-badge" class="badge-pill hidden">0</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="settings">
+          <span>全局设置</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="auth-cluster">
+          <button id="auth-pill-btn" class="auth-pill" type="button" title="点击扫码登录或管理 115 Cookie">
+            <span id="auth-dot" class="status-dot is-warn"></span>
+            <span id="auth-label" class="auth-label">检测登录态...</span>
+          </button>
+          <button id="auth-refresh-btn" class="icon-btn" type="button" title="立即检测 Cookie 保活状态" aria-label="刷新登录态">
+            ↻
+          </button>
+        </div>
+        <button id="theme-toggle-btn" class="icon-btn" type="button" title="切换浅色/深色主题" aria-label="切换主题">
+          ☀
+        </button>
+      </div>
+    </header>
+
+    <!-- Demo Banner -->
+    <div id="demo-banner" class="demo-banner hidden">
+      <span>🧪 当前运行于 <strong>本地 Demo 演示模式</strong>：左侧已预置示例 PT 影视目录，右侧为模拟 115 目录树（点击右上角「扫码登录」或粘贴 Cookie 可随时直连真实 115 账号）。</span>
+    </div>
+
+    <!-- Main Views -->
+    <main class="main-content">
+      <!-- VIEW 1: WORKSPACE -->
+      <section id="view-workspace" class="view-pane is-active">
+        <div class="dual-pane">
+          <!-- Left Pane: Local NAS Directory -->
+          <div class="panel-card browser-card">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h2>NAS 本地目录</h2>
+                <span id="readonly-badge" class="tag tag-emerald">🔒 只读挂载</span>
+              </div>
+              <div class="panel-actions">
+                <button id="local-select-all-btn" class="btn btn-ghost btn-sm" type="button">全选当前</button>
+                <button id="local-refresh-btn" class="btn btn-ghost btn-sm" type="button">刷新</button>
+              </div>
+            </div>
+
+            <div class="browser-toolbar">
+              <div id="local-breadcrumbs" class="breadcrumbs"></div>
+              <div class="toolbar-controls">
+                <input id="local-search" class="input input-sm" type="search" placeholder="筛选当前目录..." />
+                <select id="local-sort" class="select select-sm" aria-label="排序方式">
+                  <option value="mtime_desc">最新修改优先</option>
+                  <option value="name_asc">名称 A-Z</option>
+                  <option value="size_desc">体积降序</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="local-list" class="file-list" aria-live="polite"></div>
+
+            <div class="panel-footer">
+              <div id="selected-summary" class="selected-chips">
+                <span class="muted">请勾选左侧要秒传的文件夹或文件</span>
+              </div>
+              <button id="clear-selection-btn" class="btn btn-ghost btn-xs hidden" type="button">清空已选</button>
+            </div>
+          </div>
+
+          <!-- Right Pane: 115 Cloud Directory -->
+          <div class="panel-card browser-card">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h2>115 网盘目标目录</h2>
+                <span id="cloud-cid-tag" class="tag tag-blue">cid: 0</span>
+              </div>
+              <div class="panel-actions">
+                <button id="cloud-bookmark-btn" class="btn btn-ghost btn-sm" type="button" title="收藏当前目录并设为默认">★ 收藏/默认</button>
+                <button id="cloud-mkdir-btn" class="btn btn-ghost btn-sm" type="button">+ 新建目录</button>
+                <button id="cloud-refresh-btn" class="btn btn-ghost btn-sm" type="button">刷新</button>
+              </div>
+            </div>
+
+            <!-- Bookmarks Row -->
+            <div id="cloud-bookmarks" class="bookmarks-bar"></div>
+
+            <div class="browser-toolbar">
+              <div id="cloud-breadcrumbs" class="breadcrumbs"></div>
+              <div class="toolbar-controls">
+                <input id="cloud-search" class="input input-sm" type="search" placeholder="筛选子目录..." />
+                <div class="cid-jump">
+                  <input id="manual-cid-input" class="input input-sm" type="text" placeholder="或输入 cid" />
+                  <button id="manual-cid-go" class="btn btn-ghost btn-sm" type="button">跳转</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="cloud-list" class="file-list" aria-live="polite"></div>
+
+            <div class="panel-footer">
+              <div class="target-indicator">
+                <span class="muted">当前目标：</span>
+                <strong id="target-path-display">根目录</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Upload Strategy & File Filter Card -->
+        <div class="panel-card strategy-card">
+          <div class="strategy-grid">
+            <!-- Upload Mode -->
+            <div class="strategy-block">
+              <label class="block-label">上传模式（底层调用 fake115uploader 原生参数）</label>
+              <div class="mode-cards" role="radiogroup" aria-label="上传模式">
+                <label class="mode-option">
+                  <input type="radio" name="upload-mode" value="f" checked />
+                  <div class="mode-card">
+                    <div class="mode-head">
+                      <strong>⚡ 纯秒传 (-f)</strong>
+                      <span class="tag tag-emerald">推荐 · 0 宽带</span>
+                    </div>
+                    <span class="mode-desc">仅算哈希匹配秒传，未命中跳过，绝不占用家宽上传</span>
+                  </div>
+                </label>
+                <label class="mode-option">
+                  <input type="radio" name="upload-mode" value="m" />
+                  <div class="mode-card">
+                    <div class="mode-head">
+                      <strong>🔄 优先秒传 + 断点续传 (-m)</strong>
+                    </div>
+                    <span class="mode-desc">先秒传，未命中则 OSS 分片补传（支持 >5GB 大文件）</span>
+                  </div>
+                </label>
+                <label class="mode-option">
+                  <input type="radio" name="upload-mode" value="u" />
+                  <div class="mode-card">
+                    <div class="mode-head">
+                      <strong>📤 优先秒传 + 普通上传 (-u)</strong>
+                    </div>
+                    <span class="mode-desc">先秒传，未命中则普通上传（单文件不超过 5GB）</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- File Filter -->
+            <div class="strategy-block">
+              <div class="block-label-row">
+                <label class="block-label">文件过滤规则（扫描阶段精准剔除杂项）</label>
+                <button id="toggle-advanced-filter" class="btn btn-ghost btn-xs" type="button">展开详细规则 ▾</button>
+              </div>
+              <div id="filter-presets-row" class="preset-pills"></div>
+
+              <div id="advanced-filter-box" class="advanced-filter hidden">
+                <div class="form-row-3">
+                  <div class="field">
+                    <label for="f-mode">过滤策略</label>
+                    <select id="f-mode" class="select">
+                      <option value="exclude">黑名单（排除指定后缀）</option>
+                      <option value="include">白名单（仅保留指定后缀）</option>
+                      <option value="none">不过滤后缀</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="f-min-size">最小体积 (MB)</label>
+                    <input id="f-min-size" class="input" type="number" min="0" step="0.5" value="1" />
+                  </div>
+                  <div class="field">
+                    <label for="f-max-size">最大体积 (MB, 0=不限)</label>
+                    <input id="f-max-size" class="input" type="number" min="0" step="10" value="0" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="f-exts">后缀名列表（逗号分隔）</label>
+                    <input id="f-exts" class="input" type="text" placeholder=".nfo,.jpg,.torrent" />
+                  </div>
+                  <div class="field">
+                    <label for="f-keywords">排除文件名关键字（逗号分隔）</label>
+                    <input id="f-keywords" class="input" type="text" placeholder="sample,trailer,广告" />
+                  </div>
+                </div>
+                <label class="checkbox-inline">
+                  <input id="f-hidden" type="checkbox" checked />
+                  <span>自动忽略以 <code>.</code> 开头的隐藏文件与目录</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="submit-bar">
+            <div id="submit-hint" class="submit-hint">选择左侧本地目录后，可先预览过滤结果或直接加入秒传队列</div>
+            <div class="submit-actions">
+              <button id="preview-filter-btn" class="btn btn-secondary" type="button" disabled>
+                🔍 预览过滤结果
+              </button>
+              <button id="create-task-btn" class="btn btn-primary" type="button" disabled>
+                🚀 加入秒传队列
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: TASK QUEUE -->
+      <section id="view-tasks" class="view-pane">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">运行中 / 排队中</span>
+            <strong id="kpi-active" class="kpi-value">0 / 0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">累计秒传成功</span>
+            <strong id="kpi-success" class="kpi-value text-emerald">0 个文件</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">已过滤杂项</span>
+            <strong id="kpi-skipped" class="kpi-value text-amber">0 个文件</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">累计节省上传带宽</span>
+            <strong id="kpi-saved" class="kpi-value text-blue">0 B</strong>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>秒传任务队列与历史记录</h2>
+              <span class="tag tag-slate">SQLite 持久化 · 串行执行保护机械硬盘</span>
+            </div>
+            <div class="panel-actions">
+              <button id="tasks-refresh-btn" class="btn btn-ghost btn-sm" type="button">刷新列表</button>
+            </div>
+          </div>
+          <div id="tasks-container" class="tasks-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SETTINGS -->
+      <section id="view-settings" class="view-pane">
+        <div class="settings-grid">
+          <form id="settings-form" class="panel-card settings-card">
+            <div class="panel-header">
+              <h2>fake115uploader 底层与保活参数</h2>
+              <button class="btn btn-primary btn-sm" type="submit">保存设置</button>
+            </div>
+            <div class="settings-body">
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="s-upload-mode">默认上传模式</label>
+                  <select id="s-upload-mode" class="select">
+                    <option value="f">纯秒传 (-f)</option>
+                    <option value="m">秒传 + 断点续传 (-m)</option>
+                    <option value="u">秒传 + 普通上传 (-u)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="s-keepalive">Cookie 保活自动检测间隔（分钟）</label>
+                  <input id="s-keepalive" class="input" type="number" min="1" max="1440" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="s-http-retry">HTTP 失败重试次数 (-http-retry)</label>
+                  <input id="s-http-retry" class="input" type="number" min="0" max="20" />
+                </div>
+                <div class="field">
+                  <label for="s-parts-num">断点续传分片数 (-parts-num, 0=自动)</label>
+                  <input id="s-parts-num" class="input" type="number" min="0" max="10000" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="s-http-proxy">HTTP 代理 (-http-proxy，支持 SOCKS5)</label>
+                  <input id="s-http-proxy" class="input" type="text" placeholder="留空直连，如 socks5://127.0.0.1:7890" />
+                </div>
+                <div class="field">
+                  <label for="s-oss-proxy">OSS 上传代理 (-oss-proxy，不支持 SOCKS5)</label>
+                  <input id="s-oss-proxy" class="input" type="text" placeholder="留空直连，如 http://127.0.0.1:7890" />
+                </div>
+              </div>
+
+              <div class="toggles-row">
+                <label class="checkbox-inline">
+                  <input id="s-aliyun" type="checkbox" />
+                  <span>阿里云内网上传加速 (-a)</span>
+                </label>
+                <label class="checkbox-inline">
+                  <input id="s-verbose" type="checkbox" />
+                  <span>输出详细调试日志 (-v)</span>
+                </label>
+              </div>
+              <p class="form-note">安全说明：面板永久屏蔽 <code>-e</code>（上传后删除源文件）参数，确保 PT 做种文件绝对安全。</p>
+            </div>
+          </form>
+
+          <div class="panel-card settings-card">
+            <div class="panel-header">
+              <h2>运行环境与引擎状态</h2>
+            </div>
+            <div id="sys-info-body" class="sys-info-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL 1: Auth (QR Login + Manual Cookie) -->
+  <dialog id="auth-dialog" class="modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>115 账号登录与 Cookie 保活</h3>
+        <button class="icon-btn modal-close" type="button" data-close="auth-dialog" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab is-active" type="button" data-auth-tab="qr">📱 115 App 扫码登录</button>
+        <button class="modal-tab" type="button" data-auth-tab="cookie">🔑 手动粘贴 Cookie</button>
+      </div>
+
+      <!-- QR Pane -->
+      <div id="auth-pane-qr" class="modal-body">
+        <div class="field">
+          <label for="qr-app-select">登录端通道（推荐「支付宝/微信小程序」或「TV 端」，避免与手机/网页互踢）</label>
+          <select id="qr-app-select" class="select"></select>
+        </div>
+        <div class="qr-stage">
+          <div id="qr-box" class="qr-box">
+            <span class="muted">点击下方按钮生成实时 115 二维码</span>
+          </div>
+          <p id="qr-status-text" class="qr-status">准备就绪</p>
+          <button id="qr-generate-btn" class="btn btn-primary" type="button">生成 / 刷新二维码</button>
+        </div>
+      </div>
+
+      <!-- Manual Cookie Pane -->
+      <div id="auth-pane-cookie" class="modal-body hidden">
+        <div class="field">
+          <label for="cookie-textarea">完整 115 网页版 Cookie（需包含 UID、CID、SEID 等字段）</label>
+          <textarea id="cookie-textarea" class="textarea" rows="5" placeholder="UID=...; CID=...; SEID=...; KID=..."></textarea>
+        </div>
+        <div class="modal-footer-inline">
+          <button id="cookie-logout-btn" class="btn btn-danger-ghost" type="button">清除当前 Cookie</button>
+          <button id="cookie-save-btn" class="btn btn-primary" type="button">保存并验证有效性</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL 2: Create 115 Folder -->
+  <dialog id="mkdir-dialog" class="modal modal-sm">
+    <form id="mkdir-form" class="modal-box">
+      <div class="modal-header">
+        <h3>在 115 网盘新建文件夹</h3>
+        <button class="icon-btn modal-close" type="button" data-close="mkdir-dialog" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom: 12px;">父目录：<strong id="mkdir-parent-label">根目录</strong></p>
+        <div class="field">
+          <label for="mkdir-name-input">新文件夹名称</label>
+          <input id="mkdir-name-input" class="input" type="text" required maxlength="120" placeholder="例如：2026新剧" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="mkdir-dialog">取消</button>
+        <button class="btn btn-primary" type="submit">立即创建</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL 3: Filter Preview -->
+  <dialog id="preview-dialog" class="modal modal-lg">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>文件过滤预检报告</h3>
+        <button class="icon-btn modal-close" type="button" data-close="preview-dialog" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="preview-stats" class="preview-stats"></div>
+        <div class="modal-tabs" style="margin: 12px 0;">
+          <button class="modal-tab is-active" type="button" data-preview-tab="included">
+            ✅ 将秒传 (<span id="prev-inc-cnt">0</span>)
+          </button>
+          <button class="modal-tab" type="button" data-preview-tab="skipped">
+            🚫 已过滤跳过 (<span id="prev-skip-cnt">0</span>)
+          </button>
+        </div>
+        <div id="preview-table-wrap" class="table-wrap"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="preview-dialog">返回调整规则</button>
+        <button id="preview-confirm-btn" class="btn btn-primary" type="button">确认加入秒传队列</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL 4: Task Detail & Live Log -->
+  <dialog id="task-dialog" class="modal modal-xl">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="td-title">任务详情</h3>
+          <p id="td-subtitle" class="muted"></p>
+        </div>
+        <button class="icon-btn modal-close" type="button" data-close="task-dialog" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab is-active" type="button" data-td-tab="logs">📟 实时终端日志</button>
+        <button class="modal-tab" type="button" data-td-tab="files">📋 文件级明细</button>
+      </div>
+      <div class="modal-body">
+        <div id="td-pane-logs">
+          <div class="log-toolbar">
+            <span class="muted">实时同步 fake115uploader 底层标准输出</span>
+            <button id="td-copy-log-btn" class="btn btn-ghost btn-xs" type="button">复制全部日志</button>
+          </div>
+          <pre id="td-log-box" class="log-terminal"></pre>
+        </div>
+        <div id="td-pane-files" class="hidden">
+          <div class="file-filter-pills">
+            <button class="pill-btn is-active" type="button" data-file-status="all">全部</button>
+            <button class="pill-btn" type="button" data-file-status="success">成功</button>
+            <button class="pill-btn" type="button" data-file-status="failed">失败</button>
+            <button class="pill-btn" type="button" data-file-status="pending">待处理</button>
+            <button class="pill-btn" type="button" data-file-status="skipped">已过滤</button>
+          </div>
+          <div id="td-files-wrap" class="table-wrap"></div>
+        </div>
+      </div>
+      <div id="td-footer" class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="task-dialog">关闭</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

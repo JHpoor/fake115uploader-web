@@ -1,0 +1,18 @@
+services:
+  fake115uploader-web:
+    build: .
+    container_name: fake115uploader-web
+    restart: unless-stopped
+    ports:
+      - "8115:8115"
+    environment:
+      - TZ=Asia/Shanghai
+      - DATA_DIR=/data
+      - MEDIA_ROOT=/media
+      # 设为 true 可开启本地演示模式（无需真实账号预览全部界面功能）
+      - DEMO_MODE=false
+    volumes:
+      # 面板配置、SQLite 任务队列数据库、断点存档与日志持久化
+      - ./data:/data
+      # 将你的 NAS 本地媒体 / PT 做种目录以【只读 :ro】挂载进容器，物理级防止误删做种文件！
+      - /vol00/your-media-path:/media:ro
