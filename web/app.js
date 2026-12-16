@@ -160,11 +160,14 @@ function renderAuthStatus(status) {
 
   if (status?.valid) {
     dot.classList.add("is-ok");
+    const chStr = status.channel_name
+      ? ` [${status.channel_name}${status.ssoent ? `·${status.ssoent}` : ""}]`
+      : "";
     const spaceStr =
       status.total_bytes > 0
         ? ` · ${formatBytes(status.used_bytes)}/${formatBytes(status.total_bytes)}`
         : "";
-    label.textContent = `${status.user_name || "115 在线"}${spaceStr}`;
+    label.textContent = `${status.user_name || "115 在线"}${chStr}${spaceStr}`;
   } else {
     dot.classList.add("is-err");
     label.textContent = "未登录 / Cookie 失效";

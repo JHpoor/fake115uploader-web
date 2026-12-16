@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Awaitable
@@ -16,13 +17,46 @@ USER_AGENT = (
 )
 
 QR_LOGIN_APPS: list[dict[str, str]] = [
-    {"id": "web", "name": "Web 网页端", "desc": "通用默认，与 fake115uploader 原生抓取一致"},
-    {"id": "alipaymini", "name": "支付宝小程序", "desc": "独立会话通道，不易与网页/App 互踢"},
-    {"id": "wechatmini", "name": "微信小程序", "desc": "独立会话通道，适合长期挂机保活"},
-    {"id": "android", "name": "Android 端", "desc": "安卓移动端登录态"},
-    {"id": "ios", "name": "iOS 端", "desc": "苹果移动端登录态"},
-    {"id": "tv", "name": "TV 电视端", "desc": "大屏端独立登录态，极少互踢"},
+    {"id": "alipaymini", "name": "支付宝小程序 (R2)", "desc": "独立会话通道，极少与网页/App 互踢（推荐）"},
+    {"id": "wechatmini", "name": "微信小程序 (R1)", "desc": "独立会话通道，适合长期挂机保活"},
+    {"id": "tv", "name": "TV 电视端 (I1)", "desc": "大屏端独立登录态，极少互踢"},
+    {"id": "web", "name": "Web 网页端 (A1)", "desc": "通用网页端，与浏览器登录态互通（会与网页互踢）"},
+    {"id": "android", "name": "Android 端 (F1)", "desc": "安卓移动端登录态（可能踢掉安卓 App）"},
+    {"id": "ios", "name": "iOS 端 (D1)", "desc": "苹果移动端登录态（可能踢掉 iOS App）"},
+    {"id": "harmony", "name": "鸿蒙端 (S1)", "desc": "鸿蒙端独立登录态"},
 ]
+
+SSOENT_LABELS: dict[str, str] = {
+    "A1": "Web网页端",
+    "D1": "iOS端",
+    "D2": "iOS端",
+    "D3": "115 iOS端",
+    "F1": "Android端",
+    "F2": "Android端",
+    "F3": "115 Android端",
+    "H1": "iPad端",
+    "I1": "TV电视端",
+    "I2": "Apple TV端",
+    "M1": "115管理安卓",
+    "N1": "115管理iOS",
+    "P1": "Windows端",
+    "P2": "macOS端",
+    "P3": "Linux端",
+    "R1": "微信小程序",
+    "R2": "支付宝小程序",
+    "S1": "鸿蒙端",
+}
+
+RE_UID_SSOENT = re.compile(r"(?:^|;\s*)UID=\d+_([A-Za-z0-9]+)_\d+")
+
+
+def parse_cookie_channel(cookies: str) -> tuple[str, str]:
+    """Extract (ssoent_code, human_label) from 115 UID cookie."""
+    m = RE_UID_SSOENT.search(cookies or "")
+    if not m:
+        return "", ""
+    code = m.group(1).upper()
+    return code, SSOENT_LABELS.get(code, f"通道 {code}")
 
 
 @dataclass
@@ -258,6 +292,7 @@ class Client115:
                 except Exception:
                     pass
 
+                ssoent, channel_name = parse_cookie_channel(cookies)
                 status = {
                     "valid": True,
                     "user_id": user_id,
@@ -265,6 +300,8 @@ class Client115:
                     "is_vip": is_vip,
                     "total_bytes": total_bytes,
                     "used_bytes": used_bytes,
+                    "ssoent": ssoent,
+                    "channel_name": channel_name,
                     "checked_at": now,
                     "message": "Cookie 有效",
                     "is_demo": False,
@@ -306,10 +343,11 @@ class Client115:
             app = "web"
 
         proxy = http_proxy.strip() or None
+        token_url = f"https://qrcodeapi.115.com/api/1.0/{app}/1.0/token/"
         async with httpx.AsyncClient(
             timeout=15.0, headers={"User-Agent": USER_AGENT}, proxy=proxy
         ) as client:
-            resp = await client.get("https://qrcodeapi.115.com/api/1.0/web/1.0/token/")
+            resp = await client.get(token_url)
             payload = resp.json()
 
         if not payload.get("state") or "data" not in payload:
@@ -324,6 +362,7 @@ class Client115:
         qr = segno.make(qrcode_url, error="m")
         svg_uri = qr.svg_data_uri(scale=6, border=2, dark="#0f172a", light="#ffffff")
 
+        app_name = next((a["name"] for a in QR_LOGIN_APPS if a["id"] == app), app)
         session = QRSession(
             uid=uid,
             time_val=time_val,
@@ -331,6 +370,7 @@ class Client115:
             qrcode_url=qrcode_url,
             qrcode_svg=svg_uri,
             app=app,
+            message=f"请用 115 App 扫码确认（目标通道：{app_name}；部分小程序通道手机弹窗仍显示网页端属 115 正常机制，确认后会自动签发独立通道 Cookie）",
         )
         self._qr_sessions[uid] = session
         session.poll_task = asyncio.create_task(
@@ -412,12 +452,16 @@ class Client115:
         session: QRSession,
         on_success: Callable[[str], Awaitable[None]],
     ) -> None:
+        ua = USER_AGENT
+        if session.app == "ios":
+            ua = "UPhone/1.0.0"
+
         url = f"https://passportapi.115.com/app/1.0/{session.app}/1.0/login/qrcode/"
         resp = await client.post(
             url,
             data={"account": session.uid, "app": session.app},
             headers={
-                "User-Agent": USER_AGENT,
+                "User-Agent": ua,
                 "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
             },
         )
@@ -441,9 +485,11 @@ class Client115:
 
         session.cookies = cookie_str
         session.user_name = str(data.get("user_name") or "")
+        ssoent, channel_name = parse_cookie_channel(cookie_str)
+        ch_desc = f" · {channel_name}({ssoent})" if ssoent else ""
         await on_success(cookie_str)
         session.status = "success"
-        session.message = f"扫码登录成功！已自动保存 Cookie（{session.user_name or '已上线'}）"
+        session.message = f"扫码登录成功！已自动保存 Cookie（{session.user_name or '已上线'}{ch_desc}）"
 
     # ---------------- Cloud Folder Tree & Mkdir ----------------
 
